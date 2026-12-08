@@ -2,7 +2,9 @@ package com.navguide.guidance
 
 import com.navguide.ble.IBeaconReading
 import com.navguide.core.GeoMath
+import com.navguide.core.LiveStatus
 import com.navguide.core.MapDoc
+import com.navguide.core.RfConfig
 import com.navguide.positioning.PositionTracker
 import com.navguide.routing.NavGraph
 import com.navguide.routing.Router
@@ -12,15 +14,24 @@ import com.navguide.routing.Router
  * Pure Kotlin logic; TTS/haptics arrive through interfaces. Unit-testable on the JVM.
  */
 class NavigationSession(
-    private val doc: MapDoc,
+    private var doc: MapDoc,
     private val strideM: Double,
     private val speaker: Speaker,
     private val haptics: Haptics,
     private val onStatus: (String) -> Unit = {},
-    private val onArrived: () -> Unit = {}
+    private val onArrived: () -> Unit = {},
+    private var rfConfig: RfConfig = RfConfig(),
+    private var liveStatus: LiveStatus = LiveStatus(),
+    private val onOffRoute: (String) -> Unit = {}
 ) {
-    private val graph = NavGraph(doc)
-    private val tracker = PositionTracker(doc)
+    private var graph = NavGraph(doc, liveStatus, rfConfig.floorTransitionPenaltyM)
+    private var tracker = PositionTracker(
+        doc = doc,
+        snapDistanceM = rfConfig.snapDistanceM,
+        snapRssiMin = rfConfig.snapRssiMin,
+        hysteresisDb = rfConfig.hysteresisDb,
+        confirmationsNeeded = rfConfig.confirmationsNeeded
+    )
 
     private var destinationId: String? = null
     private var route: List<String> = emptyList()
@@ -37,6 +48,12 @@ class NavigationSession(
 
     val currentLocationName: String?
         get() = tracker.currentNodeId?.let { doc.nodeById[it]?.name }
+
+    val currentNodeId: String?
+        get() = tracker.currentNodeId
+
+    val currentFloor: Int?
+        get() = tracker.currentNodeId?.let { doc.nodeById[it]?.floor }
 
     fun start(destinationId: String) {
         this.destinationId = destinationId
@@ -113,6 +130,53 @@ class NavigationSession(
         updateStatus("Navigation stopped.")
     }
 
+    /** Applies live facility closures/hazards from the Institution Portal and reroutes if needed. */
+    fun updateLiveStatus(newStatus: LiveStatus) {
+        if (newStatus == liveStatus) return
+        liveStatus = newStatus
+        graph = NavGraph(doc, newStatus, rfConfig.floorTransitionPenaltyM)
+        if (!active || route.isEmpty() || currentIndex >= route.size - 1) return
+
+        val remainingNodes = route.subList(currentIndex + 1, route.size)
+        val hasClosedNode = remainingNodes.any { graph.isNodeDisabled(it) }
+        val hasBlockedEdge = (currentIndex until route.size - 1).any { i ->
+            graph.isEdgeBlocked(route[i], route[i + 1])
+        }
+        if (hasClosedNode || hasBlockedEdge) {
+            say("Facility status updated. Recalculating route.")
+            haptics.play(HapticPattern.OFF_ROUTE)
+            beginRouteFrom(route[currentIndex])
+        }
+    }
+
+    /** Updates full building map + RF tuning + live status mid-session if the portal published a new map version. */
+    fun updateVenueConfig(newDoc: MapDoc, newRfConfig: RfConfig, newStatus: LiveStatus) {
+        val docChanged = newDoc != doc
+        doc = newDoc
+        rfConfig = newRfConfig
+        liveStatus = newStatus
+        graph = NavGraph(doc, liveStatus, rfConfig.floorTransitionPenaltyM)
+        if (docChanged) {
+            val prevNode = tracker.currentNodeId
+            tracker = PositionTracker(
+                doc = doc,
+                snapDistanceM = rfConfig.snapDistanceM,
+                snapRssiMin = rfConfig.snapRssiMin,
+                hysteresisDb = rfConfig.hysteresisDb,
+                confirmationsNeeded = rfConfig.confirmationsNeeded
+            )
+            if (prevNode != null && doc.nodeById.containsKey(prevNode)) {
+                tracker.forceNode(prevNode)
+            }
+            if (active && tracker.currentNodeId != null) {
+                say("Building map updated from portal. Recalculating route.")
+                beginRouteFrom(tracker.currentNodeId!!)
+            }
+        } else {
+            updateLiveStatus(newStatus)
+        }
+    }
+
     // ---------------------------------------------------------------- internals
 
     private fun beginRouteFrom(anchorId: String) {
@@ -149,6 +213,7 @@ class NavigationSession(
         val foundIndex = route.indexOfFirstFrom(nodeId, currentIndex)
         if (foundIndex < 0) {
             // Off route — recompute from here.
+            onOffRoute(nodeId)
             speaker.speak(InstructionGenerator.OFF_ROUTE)
             haptics.play(HapticPattern.OFF_ROUTE)
             beginRouteFrom(nodeId)

@@ -19,12 +19,74 @@
             android:textAppearance="@style/TextAppearance.NavGuide.Title"
             android:layout_marginBottom="@dimen/space_20" />
 
+        <!-- Institution Portal Sync -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_section_portal"
+            android:textAppearance="@style/TextAppearance.NavGuide.Label"
+            android:layout_marginBottom="@dimen/space_8" />
+
+        <EditText
+            android:id="@+id/etPortalUrl"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:hint="@string/settings_portal_url_hint"
+            android:inputType="textUri"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_secondary"
+            android:textSize="15sp"
+            android:background="@drawable/bg_input"
+            android:paddingStart="@dimen/space_16"
+            android:paddingEnd="@dimen/space_16"
+            android:contentDescription="@string/settings_portal_url_label" />
+
+        <TextView
+            android:id="@+id/tvVenueStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Using bundled offline map"
+            android:textAppearance="@style/TextAppearance.NavGuide.Caption"
+            android:textColor="@color/amber"
+            android:layout_marginTop="@dimen/space_4" />
+
+        <Button
+            android:id="@+id/btnBrowseInstitutions"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="@dimen/space_8"
+            android:text="@string/btn_browse_institutions"
+            android:textSize="14sp"
+            app:cornerRadius="@dimen/radius_medium" />
+
+        <Button
+            android:id="@+id/btnRefreshVenue"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="@dimen/space_8"
+            android:text="@string/btn_refresh_venue"
+            android:textSize="14sp"
+            app:cornerRadius="@dimen/radius_medium" />
+
+        <Button
+            android:id="@+id/btnTestPortal"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="@dimen/space_8"
+            android:text="@string/btn_test_portal"
+            android:textSize="14sp"
+            app:cornerRadius="@dimen/radius_medium" />
+
         <!-- Emergency -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/settings_section_emergency"
             android:textAppearance="@style/TextAppearance.NavGuide.Label"
+            android:layout_marginTop="@dimen/space_24"
             android:layout_marginBottom="@dimen/space_8" />
 
         <EditText

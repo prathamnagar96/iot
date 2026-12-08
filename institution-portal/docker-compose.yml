@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: navguide
+      POSTGRES_PASSWORD: navguide_password
+      POSTGRES_DB: navguide
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U navguide"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  s3:
+    image: rustfs/rustfs:latest
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: navguide_s3
+      RUSTFS_SECRET_KEY: navguide_s3_secret
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - s3data:/data
+
+  portal:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_started
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: 4000
+      JWT_SECRET: replace-with-strong-random-secret
+      DATABASE_URL: postgres://navguide:navguide_password@postgres:5432/navguide
+      S3_BUCKET: navguide-assets
+      S3_REGION: us-east-1
+      S3_ENDPOINT: http://s3:9000
+      S3_FORCE_PATH_STYLE: "true"
+      S3_ACCESS_KEY_ID: navguide_s3
+      S3_SECRET_ACCESS_KEY: navguide_s3_secret
+
+volumes:
+  pgdata:
+  s3data:

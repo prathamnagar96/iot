@@ -27,7 +27,9 @@ class BeaconModeActivity : AppCompatActivity() {
         status = findViewById(R.id.tvBeaconStatus)
         toggle = findViewById(R.id.btnToggleBroadcast)
 
-        val doc = MapRepository.load(this)
+        val venueConfig = MapRepository.loadVenueConfig(this)
+        val doc = venueConfig?.mapDoc ?: MapRepository.load(this)
+        val buildingMajor = venueConfig?.major ?: 1
         val container = findViewById<LinearLayout>(R.id.llBeaconList)
 
         if (!emitter.isSupported()) {
@@ -66,7 +68,7 @@ class BeaconModeActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 val minor: Int = node.beaconMinor
-                emitter.start(doc.uuid, 1, minor, -59) { ok, err ->
+                emitter.start(doc.uuid, buildingMajor, minor, -59) { ok, err ->
                     runOnUiThread {
                         if (ok) {
                             broadcasting = true

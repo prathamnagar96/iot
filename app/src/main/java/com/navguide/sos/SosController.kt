@@ -7,22 +7,26 @@ import android.content.pm.PackageManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
 import com.navguide.R
+import com.navguide.ble.IBeaconReading
+import com.navguide.data.MapRepository
+import com.navguide.data.PortalSyncClient
+import com.navguide.data.Prefs
 import com.navguide.guidance.HapticPattern
 import com.navguide.guidance.Haptics
 import com.navguide.guidance.Speaker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
- * Local SOS: loud alarm + a message to the saved contact (privacy-first: no cloud involved).
- *
- * Sending strategy:
- *  - SEND_SMS granted  -> sent silently in the background.
- *  - not granted       -> the Messages app is opened with the emergency text pre-filled
- *                         (no permission required; user just presses send).
+ * Hybrid SOS: local loud alarm + SMS fallback + Cloud Security Console escalation.
  */
 class SosController(
     private val context: Context,
@@ -31,16 +35,62 @@ class SosController(
 ) {
     private var ringtone: Ringtone? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val cloudScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun trigger(contact: String?, locationName: String?) {
+    fun trigger(
+        contact: String?,
+        locationName: String?,
+        nodeId: String? = null,
+        floor: Int? = null,
+        nearbyBeacons: List<IBeaconReading> = emptyList()
+    ) {
+        // Always attempt cloud security escalation when portal URL + UUID exist
+        val cloudTriggered = escalateToCloud(nodeId, locationName, floor, nearbyBeacons)
+
         if (contact.isNullOrBlank()) {
-            speaker.speak(context.getString(R.string.sos_no_contact))
+            speaker.speak(
+                if (cloudTriggered) "SOS activated. Alerted building security via cloud."
+                else context.getString(R.string.sos_no_contact)
+            )
+            haptics.play(HapticPattern.SOS_ALARM)
+            playAlarm()
             return
         }
         speaker.speak(context.getString(R.string.sos_triggered))
         haptics.play(HapticPattern.SOS_ALARM)
         playAlarm()
         sendSms(contact, locationName)
+    }
+
+    private fun escalateToCloud(
+        nodeId: String?,
+        locationName: String?,
+        floor: Int?,
+        nearbyBeacons: List<IBeaconReading>
+    ): Boolean {
+        val prefs = Prefs(context)
+        val venueCfg = MapRepository.loadVenueConfig(context)
+        val uuid = venueCfg?.mapDoc?.uuid ?: prefs.activeUuid ?: return false
+        val major = venueCfg?.major ?: prefs.activeMajor
+        val batteryPct = try {
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 }
+        } catch (_: Exception) {
+            null
+        }
+        cloudScope.launch {
+            PortalSyncClient.sendSosAlert(
+                baseUrl = prefs.portalUrl,
+                uuid = uuid,
+                major = major,
+                nodeId = nodeId,
+                nodeName = locationName,
+                floor = floor,
+                nearbyBeacons = nearbyBeacons,
+                batteryPct = batteryPct
+            )
+        }
+        return true
     }
 
     private fun playAlarm() {

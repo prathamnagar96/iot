@@ -83,4 +83,12 @@
     <string name="settings_sms_denied">Not enabled. SOS will open the Messages app instead.</string>
 
     <string name="cd_back">Back</string>
+    <string name="btn_sync_venue">Sync or switch institution</string>
+    <string name="settings_section_portal">Institution Portal</string>
+    <string name="settings_portal_url_label">Portal Server URL</string>
+    <string name="settings_portal_url_hint">http://10.0.2.2:4000</string>
+    <string name="btn_browse_institutions">Choose &amp; sync institution</string>
+    <string name="btn_refresh_venue">Refresh current map</string>
+    <string name="btn_test_portal">Test cloud connection</string>
+    <string name="btn_reset_bundled">Use bundled offline demo map</string>
 </resources>

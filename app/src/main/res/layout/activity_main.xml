@@ -47,6 +47,14 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/btnSyncVenue"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:src="@drawable/ic_sync"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/btn_sync_venue" />
+
+        <ImageButton
             android:id="@+id/btnSettings"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -98,76 +106,7 @@
                     android:id="@+id/llFloorChips"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/chipFloorAll"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="All Floors"
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
-                        android:background="@drawable/bg_chip_unselected"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:paddingTop="8dp"
-                        android:paddingBottom="8dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:layout_marginEnd="8dp" />
-
-                    <TextView
-                        android:id="@+id/chipFloor1"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Ground Floor (F1)"
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
-                        android:background="@drawable/bg_chip_unselected"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:paddingTop="8dp"
-                        android:paddingBottom="8dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:layout_marginEnd="8dp" />
-
-                    <TextView
-                        android:id="@+id/chipFloor7"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="7th Floor (F7)"
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_on_accent"
-                        android:background="@drawable/bg_chip_selected"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:paddingTop="8dp"
-                        android:paddingBottom="8dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:layout_marginEnd="8dp" />
-
-                    <TextView
-                        android:id="@+id/chipFloor8"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="8th Floor (F8)"
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
-                        android:background="@drawable/bg_chip_unselected"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
-                        android:paddingTop="8dp"
-                        android:paddingBottom="8dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:layout_marginEnd="8dp" />
-                </LinearLayout>
+                    android:orientation="horizontal" />
             </HorizontalScrollView>
 
             <!-- Category Filter Header -->

@@ -1,6 +1,8 @@
 package com.navguide.routing
 
+import com.navguide.core.EdgeOverride
 import com.navguide.core.GeoMath
+import com.navguide.core.LiveStatus
 import com.navguide.core.MapDoc
 import java.util.PriorityQueue
 
@@ -10,10 +12,16 @@ import java.util.PriorityQueue
  * Multi-floor support:
  *  - Stairs/elevator nodes with the SAME NAME on different floors are linked automatically
  *    (a "virtual" staircase link) unless an explicit edge already connects them.
- *  - Crossing floors costs extra (FLOOR_TRANSITION_PENALTY_M), which makes the router prefer
+ *  - Crossing floors costs extra (floorTransitionPenaltyM), which makes the router prefer
  *    routes with fewer floor changes ("sticky floors").
+ *  - Supports live facility status overrides from the Institution Portal (closed nodes/edges
+ *    and caution detour penalties).
  */
-class NavGraph(private val doc: MapDoc) {
+class NavGraph(
+    private val doc: MapDoc,
+    private val liveStatus: LiveStatus = LiveStatus(),
+    private val floorTransitionPenaltyM: Double = FLOOR_TRANSITION_PENALTY_M
+) {
 
     companion object {
         /** Extra equivalent-meters cost for one floor change (tunes how much the router avoids them). */
@@ -26,19 +34,35 @@ class NavGraph(private val doc: MapDoc) {
     private data class Link(val to: String, val baseMeters: Double)
 
     private val adj = mutableMapOf<String, MutableList<Link>>()
+    private val closedEdgeKeys = mutableSetOf<String>()
+    private val edgePenaltyMap = mutableMapOf<String, Double>()
 
     init {
         doc.nodeById.keys.forEach { adj.getOrPut(it) { mutableListOf() } }
 
+        liveStatus.edgeOverrides.forEach { ov ->
+            val key = edgeKey(ov.from, ov.to)
+            if (ov.severity == "closed") {
+                closedEdgeKeys.add(key)
+            } else {
+                edgePenaltyMap[key] = (edgePenaltyMap[key] ?: 0.0) + ov.penaltyM
+            }
+        }
+
         doc.edges.forEach { e ->
             if (doc.nodeById.containsKey(e.from) && doc.nodeById.containsKey(e.to)) {
-                addLink(e.from, e.to, e.meters)
-                addLink(e.to, e.from, e.meters)
+                if (!isNodeDisabled(e.from) && !isNodeDisabled(e.to) && !isEdgeBlocked(e.from, e.to)) {
+                    val cost = e.meters + (edgePenaltyMap[edgeKey(e.from, e.to)] ?: 0.0)
+                    addLink(e.from, e.to, cost)
+                    addLink(e.to, e.from, cost)
+                }
             }
         }
 
         // Implicit links: same-name, same-type stairs/elevator nodes on different floors.
-        val transitions = doc.nodes.filter { it.type == "stairs" || it.type == "elevator" }
+        val transitions = doc.nodes.filter {
+            (it.type == "stairs" || it.type == "elevator") && !isNodeDisabled(it.id)
+        }
         for (i in transitions.indices) {
             for (j in i + 1 until transitions.size) {
                 val a = transitions[i]
@@ -47,11 +71,18 @@ class NavGraph(private val doc: MapDoc) {
                 if (a.type != b.type) continue
                 if (!a.name.equals(b.name, ignoreCase = true)) continue
                 if (hasExplicitEdge(a.id, b.id)) continue
+                if (isEdgeBlocked(a.id, b.id)) continue
                 addLink(a.id, b.id, IMPLICIT_STAIR_LINK_M)
                 addLink(b.id, a.id, IMPLICIT_STAIR_LINK_M)
             }
         }
     }
+
+    private fun edgeKey(a: String, b: String): String = if (a < b) "$a::$b" else "$b::$a"
+
+    fun isNodeDisabled(id: String): Boolean = id in liveStatus.disabledNodeIds
+
+    fun isEdgeBlocked(a: String, b: String): Boolean = edgeKey(a, b) in closedEdgeKeys
 
     private fun addLink(from: String, to: String, meters: Double) {
         val list = adj.getOrPut(from) { mutableListOf() }
@@ -77,15 +108,16 @@ class NavGraph(private val doc: MapDoc) {
         if (base == Double.MAX_VALUE) return base
         val fa = doc.nodeById[a]?.floor ?: 1
         val fb = doc.nodeById[b]?.floor ?: 1
-        return if (fa != fb) base + FLOOR_TRANSITION_PENALTY_M else base
+        return if (fa != fb) base + floorTransitionPenaltyM else base
     }
 }
 
-/** A* shortest path over [NavGraph] (cost-aware for floor transitions). */
+/** A* shortest path over [NavGraph] (cost-aware for floor transitions and live closures). */
 object Router {
 
     fun findRoute(doc: MapDoc, graph: NavGraph, startId: String, destId: String): List<String>? {
         if (!doc.nodeById.containsKey(startId) || !doc.nodeById.containsKey(destId)) return null
+        if (graph.isNodeDisabled(startId) || graph.isNodeDisabled(destId)) return null
         if (startId == destId) return listOf(startId)
 
         val heuristic = { id: String ->
